@@ -1,0 +1,50 @@
+name: Tes Render Video Bola
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Info mesin
+        run: |
+          echo "CPU: $(nproc)"
+          free -h
+          ffmpeg -version | head -1 || echo "ffmpeg belum ada"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pasang dependensi
+        run: |
+          python -m pip install --quiet Pillow fonttools brotli
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Siapkan font
+        run: python make_fonts.py
+
+      - name: Render video tes 10 detik
+        run: |
+          mkdir -p out
+          python fast_pipe.py --preset veryfast --crf 14 --out out/video-tes-github.mp4 | tee render.log
+          {
+            echo "## Hasil tes render"
+            echo '```'
+            cat render.log
+            echo '```'
+            ffprobe -v error -show_entries stream=width,height,r_frame_rate,codec_name -show_entries format=duration,size -of default=noprint_wrappers=1 out/video-tes-github.mp4
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Unggah hasil render
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-tes-github
+          path: out/video-tes-github.mp4
+          retention-days: 7
