@@ -1,0 +1,62 @@
+name: Tes Render Review Persija Bali 84 Detik
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'review-persija-bali/**'
+      - '.github/workflows/render-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Info mesin
+        run: |
+          echo "CPU: $(nproc)"
+          free -h | head -2
+          ffmpeg -version | head -1 || echo "ffmpeg belum ada"
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Pasang dependensi
+        run: |
+          pip install --quiet Pillow fonttools brotli
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Buat font dan logo
+        run: |
+          python make_fonts.py
+          base64 -d review-persija-bali/logos/persija-jakarta.png.b64 > review-persija-bali/logos/persija-jakarta.png
+          base64 -d review-persija-bali/logos/bali-united.png.b64 > review-persija-bali/logos/bali-united.png
+          ls -la fonts/ review-persija-bali/logos/
+
+      - name: Render review 84 detik
+        run: |
+          mkdir -p out
+          python review-persija-bali/render_review.py --preset veryfast --crf 14 --out out/review-persija-bali-github.mp4 2>&1 | tee render-review.log
+          {
+            echo "## Hasil render review 84 detik"
+            echo '```'
+            cat render-review.log
+            ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of default=noprint_wrappers=1 out/review-persija-bali-github.mp4
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Unggah hasil render
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-persija-bali-github
+          path: out/review-persija-bali-github.mp4
+          retention-days: 7
